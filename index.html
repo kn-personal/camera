@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>無音カメラ</title>
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="無音カメラ">
 <style>
   html, body { margin: 0; height: 100%; background: #000; color: #fff; font-family: sans-serif; }
   #wrap { display: flex; flex-direction: column; height: 100%; }
@@ -78,6 +81,8 @@ document.getElementById('share').onclick = async () => {
     a.href = img.src; a.download = file.name; a.click();
   }
 };
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 
 start().catch(e => alert('カメラを使えません: ' + e.message));
 </script>
