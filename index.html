@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>無音カメラ</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; color: #fff; font-family: sans-serif; }
+  #wrap { display: flex; flex-direction: column; height: 100%; }
+  video { flex: 1; min-height: 0; width: 100%; object-fit: contain; background: #000; }
+  #bar { padding: 12px; display: flex; gap: 12px; justify-content: center; padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+  button { font-size: 18px; padding: 14px 28px; border-radius: 999px; border: 0; }
+  #shot { background: #fff; color: #000; }
+  #flip { background: #333; color: #fff; }
+  #result { display: none; position: fixed; inset: 0; background: #000; flex-direction: column; align-items: center; }
+  #result img { flex: 1; min-height: 0; max-width: 100%; object-fit: contain; -webkit-touch-callout: default; }
+  #msg { padding: 8px; font-size: 14px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <video id="v" autoplay playsinline muted></video>
+  <div id="bar">
+    <button id="flip">切替</button>
+    <button id="shot">撮影</button>
+  </div>
+</div>
+<div id="result">
+  <div id="msg">画像を長押しして「"写真"に追加」、または共有ボタンで保存</div>
+  <img id="img" alt="">
+  <div id="bar2" style="padding:12px;display:flex;gap:12px">
+    <button id="share" style="background:#fff;color:#000">共有・保存</button>
+    <button id="back" style="background:#333;color:#fff">戻る</button>
+  </div>
+</div>
+<script>
+const v = document.getElementById('v');
+const result = document.getElementById('result');
+const img = document.getElementById('img');
+let stream = null, facing = 'environment', blob = null;
+
+async function start() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = await navigator.mediaDevices.getUserMedia({
+    video: { facingMode: facing, width: { ideal: 4096 }, height: { ideal: 3072 } },
+    audio: false
+  });
+  v.srcObject = stream;
+}
+
+document.getElementById('flip').onclick = () => {
+  facing = facing === 'environment' ? 'user' : 'environment';
+  start();
+};
+
+document.getElementById('shot').onclick = () => {
+  const c = document.createElement('canvas');
+  c.width = v.videoWidth; c.height = v.videoHeight;
+  c.getContext('2d').drawImage(v, 0, 0);
+  c.toBlob(b => {
+    blob = b;
+    img.src = URL.createObjectURL(b);
+    result.style.display = 'flex';
+  }, 'image/jpeg', 0.95);
+};
+
+document.getElementById('back').onclick = () => {
+  result.style.display = 'none';
+  URL.revokeObjectURL(img.src);
+};
+
+document.getElementById('share').onclick = async () => {
+  const file = new File([blob], 'photo-' + Date.now() + '.jpg', { type: 'image/jpeg' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); } catch (e) {}
+  } else {
+    const a = document.createElement('a');
+    a.href = img.src; a.download = file.name; a.click();
+  }
+};
+
+start().catch(e => alert('カメラを使えません: ' + e.message));
+</script>
+</body>
+</html>
