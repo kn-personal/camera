@@ -13,8 +13,8 @@
   video { flex: 1; min-height: 0; width: 100%; object-fit: contain; background: #000; }
   #bar { padding: 12px; display: flex; gap: 12px; justify-content: center; padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
   button { font-size: 18px; padding: 14px 28px; border-radius: 999px; border: 0; }
-  #shot { background: #fff; color: #000; }
-  #flip { background: #333; color: #fff; }
+  #shot { background: #fff; color: #000; flex: 1; max-width: 260px; height: 76px; font-size: 24px; font-weight: bold; }
+  #flip { background: #333; color: #fff; height: 76px; }
   #result { display: none; position: fixed; inset: 0; background: #000; flex-direction: column; align-items: center; }
   #result img { flex: 1; min-height: 0; max-width: 100%; object-fit: contain; -webkit-touch-callout: default; }
   #msg { padding: 8px; font-size: 14px; text-align: center; }
@@ -85,7 +85,7 @@ function showResult(f) {
   result.style.display = 'flex';
 }
 
-document.getElementById('shot').onclick = async () => {
+async function shoot() {
   const f = makeFile();
   if (canShareFile(f)) {
     try {
@@ -94,7 +94,18 @@ document.getElementById('shot').onclick = async () => {
     } catch (e) {}
   }
   showResult(f);
-};
+}
+
+document.getElementById('shot').onclick = shoot;
+
+document.addEventListener('keydown', e => {
+  if (e.repeat || result.style.display === 'flex') return;
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    if (document.activeElement) document.activeElement.blur();
+    shoot();
+  }
+});
 
 document.getElementById('back').onclick = () => {
   result.style.display = 'none';

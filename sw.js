@@ -1,4 +1,4 @@
-const CACHE = 'silent-camera-v2';
+const CACHE = 'silent-camera-v3';
 const FILES = ['./', './index.html', './manifest.json'];
 
 self.addEventListener('install', e => {
