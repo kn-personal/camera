@@ -18,18 +18,27 @@
   #result { display: none; position: fixed; inset: 0; background: #000; flex-direction: column; align-items: center; }
   #result img { flex: 1; min-height: 0; max-width: 100%; object-fit: contain; -webkit-touch-callout: default; }
   #msg { padding: 8px; font-size: 14px; text-align: center; }
+  #stage { position: relative; flex: 1; min-height: 0; display: flex; }
+  #ring { position: absolute; width: 70px; height: 70px; margin: -35px 0 0 -35px; border: 2px solid #ffd60a; border-radius: 8px; box-sizing: border-box; pointer-events: none; opacity: 0; transform: scale(1.4); transition: opacity .2s, transform .2s; }
+  #ring.on { opacity: 1; transform: scale(1); }
+  #note { position: absolute; top: 12px; left: 0; right: 0; text-align: center; font-size: 13px; pointer-events: none; opacity: 0; transition: opacity .3s; text-shadow: 0 0 4px #000; }
+  #note.on { opacity: 1; }
 </style>
 </head>
 <body>
 <div id="wrap">
-  <video id="v" autoplay playsinline muted></video>
+  <div id="stage">
+    <video id="v" autoplay playsinline muted></video>
+    <div id="ring"></div>
+    <div id="note"></div>
+  </div>
   <div id="bar">
     <button id="flip">切替</button>
     <button id="shot">撮影</button>
   </div>
 </div>
 <div id="result">
-  <div id="msg">画像を長押しして「"写真"に追加」、または共有ボタンで保存</div>
+  <div id="msg">「共有・保存」→「画像を保存」で写真アプリに入ります</div>
   <img id="img" alt="">
   <div id="bar2" style="padding:12px;display:flex;gap:12px">
     <button id="share" style="background:#fff;color:#000">共有・保存</button>
@@ -40,7 +49,7 @@
 const v = document.getElementById('v');
 const result = document.getElementById('result');
 const img = document.getElementById('img');
-let stream = null, facing = 'environment', blob = null;
+let stream = null, facing = 'environment', file = null;
 
 async function start() {
   if (stream) stream.getTracks().forEach(t => t.stop());
@@ -56,15 +65,35 @@ document.getElementById('flip').onclick = () => {
   start();
 };
 
-document.getElementById('shot').onclick = () => {
+function makeFile() {
   const c = document.createElement('canvas');
   c.width = v.videoWidth; c.height = v.videoHeight;
   c.getContext('2d').drawImage(v, 0, 0);
-  c.toBlob(b => {
-    blob = b;
-    img.src = URL.createObjectURL(b);
-    result.style.display = 'flex';
-  }, 'image/jpeg', 0.95);
+  const bin = atob(c.toDataURL('image/jpeg', 0.95).split(',')[1]);
+  const u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  return new File([u8], 'photo-' + Date.now() + '.jpg', { type: 'image/jpeg' });
+}
+
+function canShareFile(f) {
+  return navigator.canShare && navigator.canShare({ files: [f] });
+}
+
+function showResult(f) {
+  file = f;
+  img.src = URL.createObjectURL(f);
+  result.style.display = 'flex';
+}
+
+document.getElementById('shot').onclick = async () => {
+  const f = makeFile();
+  if (canShareFile(f)) {
+    try {
+      await navigator.share({ files: [f] });
+      return;
+    } catch (e) {}
+  }
+  showResult(f);
 };
 
 document.getElementById('back').onclick = () => {
@@ -73,14 +102,62 @@ document.getElementById('back').onclick = () => {
 };
 
 document.getElementById('share').onclick = async () => {
-  const file = new File([blob], 'photo-' + Date.now() + '.jpg', { type: 'image/jpeg' });
-  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+  if (canShareFile(file)) {
     try { await navigator.share({ files: [file] }); } catch (e) {}
   } else {
     const a = document.createElement('a');
     a.href = img.src; a.download = file.name; a.click();
   }
 };
+
+const ring = document.getElementById('ring');
+const note = document.getElementById('note');
+let noteTimer = null, focusTimer = null;
+
+function say(t) {
+  note.textContent = t;
+  note.classList.add('on');
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(() => note.classList.remove('on'), 2500);
+}
+
+function videoPoint(ev) {
+  const r = v.getBoundingClientRect();
+  const vw = v.videoWidth, vh = v.videoHeight;
+  const scale = Math.min(r.width / vw, r.height / vh);
+  const w = vw * scale, h = vh * scale;
+  const x0 = r.left + (r.width - w) / 2, y0 = r.top + (r.height - h) / 2;
+  const x = (ev.clientX - x0) / w, y = (ev.clientY - y0) / h;
+  if (x < 0 || x > 1 || y < 0 || y > 1) return null;
+  return { x, y };
+}
+
+v.addEventListener('click', async ev => {
+  const p = videoPoint(ev);
+  if (!p) return;
+  const sr = document.getElementById('stage').getBoundingClientRect();
+  ring.style.left = (ev.clientX - sr.left) + 'px';
+  ring.style.top = (ev.clientY - sr.top) + 'px';
+  ring.classList.remove('on');
+  void ring.offsetWidth;
+  ring.classList.add('on');
+  clearTimeout(focusTimer);
+  focusTimer = setTimeout(() => ring.classList.remove('on'), 1500);
+
+  const track = stream && stream.getVideoTracks()[0];
+  const caps = track && track.getCapabilities ? track.getCapabilities() : {};
+  const modes = caps.focusMode || [];
+  if (!modes.length) { say('この端末はピント指定に対応していません'); return; }
+  try {
+    const adv = {};
+    if (modes.includes('single-shot')) adv.focusMode = 'single-shot';
+    else if (modes.includes('continuous')) adv.focusMode = 'continuous';
+    if (caps.pointsOfInterest !== undefined || 'pointsOfInterest' in (track.getSettings ? track.getSettings() : {})) adv.pointsOfInterest = [p];
+    await track.applyConstraints({ advanced: [adv] });
+  } catch (e) {
+    say('ピントを合わせられませんでした');
+  }
+});
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 
