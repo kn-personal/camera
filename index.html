@@ -14,7 +14,9 @@
   #bar { padding: 12px; display: flex; gap: 12px; justify-content: center; padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
   button { font-size: 18px; padding: 14px 28px; border-radius: 999px; border: 0; }
   #shot { background: #fff; color: #000; flex: 1; max-width: 260px; height: 76px; font-size: 24px; font-weight: bold; }
-  #flip { background: #333; color: #fff; height: 76px; }
+  #flip, #torch { background: #333; color: #fff; height: 76px; }
+  #torch.on { background: #ffd60a; color: #000; }
+  #torch[hidden] { display: none; }
   #result { display: none; position: fixed; inset: 0; background: #000; flex-direction: column; align-items: center; }
   #result img { flex: 1; min-height: 0; max-width: 100%; object-fit: contain; -webkit-touch-callout: default; }
   #msg { padding: 8px; font-size: 14px; text-align: center; }
@@ -34,6 +36,7 @@
   </div>
   <div id="bar">
     <button id="flip">切替</button>
+    <button id="torch" hidden>ライト</button>
     <button id="shot">撮影</button>
   </div>
 </div>
@@ -49,7 +52,8 @@
 const v = document.getElementById('v');
 const result = document.getElementById('result');
 const img = document.getElementById('img');
-let stream = null, facing = 'environment', file = null;
+let stream = null, facing = 'environment', file = null, torchOn = false;
+const torchBtn = document.getElementById('torch');
 
 async function start() {
   if (stream) stream.getTracks().forEach(t => t.stop());
@@ -58,7 +62,23 @@ async function start() {
     audio: false
   });
   v.srcObject = stream;
+  torchOn = false;
+  torchBtn.classList.remove('on');
+  const t = stream.getVideoTracks()[0];
+  const c = t.getCapabilities ? t.getCapabilities() : {};
+  torchBtn.hidden = !c.torch;
 }
+
+torchBtn.onclick = async () => {
+  const t = stream.getVideoTracks()[0];
+  try {
+    await t.applyConstraints({ advanced: [{ torch: !torchOn }] });
+    torchOn = !torchOn;
+    torchBtn.classList.toggle('on', torchOn);
+  } catch (e) {
+    say('ライトを切り替えられませんでした');
+  }
+};
 
 document.getElementById('flip').onclick = () => {
   facing = facing === 'environment' ? 'user' : 'environment';
@@ -161,6 +181,7 @@ v.addEventListener('click', async ev => {
   if (!modes.length) { say('この端末はピント指定に対応していません'); return; }
   try {
     const adv = {};
+    if (caps.torch) adv.torch = torchOn;
     if (modes.includes('single-shot')) adv.focusMode = 'single-shot';
     else if (modes.includes('continuous')) adv.focusMode = 'continuous';
     if (caps.pointsOfInterest !== undefined || 'pointsOfInterest' in (track.getSettings ? track.getSettings() : {})) adv.pointsOfInterest = [p];
