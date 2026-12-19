@@ -14,9 +14,9 @@
   #bar { padding: 12px; display: flex; gap: 12px; justify-content: center; padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
   button { font-size: 18px; padding: 14px 28px; border-radius: 999px; border: 0; }
   #shot { background: #fff; color: #000; flex: 1; max-width: 260px; height: 76px; font-size: 24px; font-weight: bold; }
-  #flip, #torch { background: #333; color: #fff; height: 76px; }
-  #torch.on { background: #ffd60a; color: #000; }
-  #torch[hidden] { display: none; }
+  #flip, #torch, #flash { background: #333; color: #fff; height: 76px; }
+  #torch.on, #flash.on { background: #ffd60a; color: #000; }
+  #torch[hidden], #flash[hidden] { display: none; }
   #result { display: none; position: fixed; inset: 0; background: #000; flex-direction: column; align-items: center; }
   #result img { flex: 1; min-height: 0; max-width: 100%; object-fit: contain; -webkit-touch-callout: default; }
   #msg { padding: 8px; font-size: 14px; text-align: center; }
@@ -37,6 +37,7 @@
   <div id="bar">
     <button id="flip">切替</button>
     <button id="torch" hidden>ライト</button>
+    <button id="flash" hidden>フラッシュ</button>
     <button id="shot">撮影</button>
   </div>
 </div>
@@ -54,6 +55,9 @@ const result = document.getElementById('result');
 const img = document.getElementById('img');
 let stream = null, facing = 'environment', file = null, torchOn = false;
 const torchBtn = document.getElementById('torch');
+const flashBtn = document.getElementById('flash');
+let flashOn = false;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function start() {
   if (stream) stream.getTracks().forEach(t => t.stop());
@@ -67,7 +71,13 @@ async function start() {
   const t = stream.getVideoTracks()[0];
   const c = t.getCapabilities ? t.getCapabilities() : {};
   torchBtn.hidden = !c.torch;
+  flashBtn.hidden = !c.torch;
 }
+
+flashBtn.onclick = () => {
+  flashOn = !flashOn;
+  flashBtn.classList.toggle('on', flashOn);
+};
 
 torchBtn.onclick = async () => {
   const t = stream.getVideoTracks()[0];
@@ -105,8 +115,21 @@ function showResult(f) {
   result.style.display = 'flex';
 }
 
+async function setTorch(on) {
+  const t = stream.getVideoTracks()[0];
+  try { await t.applyConstraints({ advanced: [{ torch: on }] }); } catch (e) {}
+}
+
 async function shoot() {
-  const f = makeFile();
+  let f;
+  if (flashOn && !flashBtn.hidden) {
+    await setTorch(true);
+    await sleep(300);
+    f = makeFile();
+    await setTorch(torchOn);
+  } else {
+    f = makeFile();
+  }
   if (canShareFile(f)) {
     try {
       await navigator.share({ files: [f] });
